@@ -1,6 +1,8 @@
 package com.example.hellorag.document;
 
 import com.example.hellorag.common.ExternalServiceException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -12,6 +14,8 @@ import java.net.http.HttpResponse;
 @Component
 public class JdkSignedUrlUploader implements SignedUrlUploader {
 
+    private static final Logger log = LoggerFactory.getLogger(JdkSignedUrlUploader.class);
+
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @Override
@@ -22,8 +26,10 @@ public class JdkSignedUrlUploader implements SignedUrlUploader {
         try {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("Signed upload failed status={} url={}", response.statusCode(), signedUrl);
                 throw new ExternalServiceException("Signed upload failed with status " + response.statusCode() + ".");
             }
+            log.info("Signed upload succeeded status={} urlHost={}", response.statusCode(), request.uri().getHost());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new ExternalServiceException("Interrupted while uploading file to signed URL.", ex);

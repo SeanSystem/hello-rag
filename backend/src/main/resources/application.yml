@@ -1,6 +1,12 @@
 server:
   port: ${SERVER_PORT:8080}
 
+logging:
+  level:
+    root: INFO
+    com.example.hellorag: ${APP_LOG_LEVEL:INFO}
+    org.springframework.ai: ${SPRING_AI_LOG_LEVEL:INFO}
+
 spring:
   application:
     name: hello-rag
