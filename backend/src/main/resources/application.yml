@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: hello-rag
+  config:
+    import: optional:file:../.env[.properties]
   servlet:
     multipart:
       max-file-size: 10MB
@@ -11,14 +13,14 @@ spring:
   ai:
     openai:
       api-key: ${OPENAI_API_KEY:}
-      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      base-url: ${OPENAI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
       chat:
         options:
-          model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+          model: ${OPENAI_CHAT_MODEL:deepseek-v4-flash}
           temperature: 0.2
       embedding:
         options:
-          model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+          model: ${OPENAI_EMBEDDING_MODEL:tongyi-embedding-vision-plus-2026-03-06}
     vectorstore:
       milvus:
         client:
@@ -27,8 +29,8 @@ spring:
           username: ${MILVUS_USERNAME:}
           password: ${MILVUS_PASSWORD:}
         database-name: ${MILVUS_DATABASE:default}
-        collection-name: ${MILVUS_COLLECTION:hello_rag}
-        embedding-dimension: ${MILVUS_EMBEDDING_DIMENSION:1536}
+        collection-name: ${MILVUS_COLLECTION:hello_rag_bailian_1152}
+        embedding-dimension: ${MILVUS_EMBEDDING_DIMENSION:1152}
         index-type: ${MILVUS_INDEX_TYPE:IVF_FLAT}
         metric-type: ${MILVUS_METRIC_TYPE:COSINE}
         initialize-schema: true

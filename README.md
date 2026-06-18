@@ -26,12 +26,9 @@ hello-rag/
 
 ```bash
 cp .env.example .env
-export OPENAI_API_KEY=你的密钥
-export OPENAI_BASE_URL=https://api.openai.com
-export OPENAI_CHAT_MODEL=gpt-4o-mini
-export OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-export MINERU_BASE_URL=https://mineru.net/api/v1/agent
 ```
+
+后端会自动读取根目录 `.env`。默认模型配置为阿里百炼 OpenAI 兼容接口：对话模型 `deepseek-v4-flash`，向量模型 `tongyi-embedding-vision-plus-2026-03-06`，Milvus 向量维度 `1152`。
 
 2. 启动向量库：
 
