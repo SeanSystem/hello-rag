@@ -1,14 +1,11 @@
 package com.example.hellorag.document;
 
-import com.example.hellorag.config.ApplicationProperties;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,11 +14,17 @@ import java.util.UUID;
 public class DocumentIngestionService {
 
     private final VectorStore vectorStore;
-    private final ApplicationProperties properties;
+    private final MineruMarkdownClient mineruMarkdownClient;
+    private final MarkdownChunker markdownChunker;
 
-    public DocumentIngestionService(VectorStore vectorStore, ApplicationProperties properties) {
+    public DocumentIngestionService(
+            VectorStore vectorStore,
+            MineruMarkdownClient mineruMarkdownClient,
+            MarkdownChunker markdownChunker
+    ) {
         this.vectorStore = vectorStore;
-        this.properties = properties;
+        this.mineruMarkdownClient = mineruMarkdownClient;
+        this.markdownChunker = markdownChunker;
     }
 
     public UploadResponse ingest(MultipartFile file) throws IOException {
@@ -31,37 +34,33 @@ public class DocumentIngestionService {
 
         String documentId = UUID.randomUUID().toString();
         String filename = file.getOriginalFilename() == null ? "uploaded-document.txt" : file.getOriginalFilename();
-        String content = new String(file.getBytes(), StandardCharsets.UTF_8).trim();
-        if (content.isBlank()) {
-            throw new IllegalArgumentException("Uploaded file does not contain readable UTF-8 text.");
+        MineruMarkdownResult markdownResult = mineruMarkdownClient.parse(file);
+        String markdownFilename = markdownFilename(filename);
+
+        List<String> markdownChunks = markdownChunker.split(markdownResult.markdown());
+        if (markdownChunks.isEmpty()) {
+            throw new IllegalArgumentException("MinerU did not return readable Markdown content.");
         }
 
-        List<Document> chunks = split(content).stream()
+        List<Document> chunks = markdownChunks.stream()
                 .map(chunk -> new Document(chunk, Map.of(
                         "documentId", documentId,
-                        "title", filename
+                        "title", filename,
+                        "markdownFilename", markdownFilename,
+                        "mineruTaskId", markdownResult.taskId(),
+                        "markdownUrl", markdownResult.markdownUrl()
                 )))
                 .toList();
 
         vectorStore.add(chunks);
-        return new UploadResponse(documentId, filename, chunks.size());
+        return new UploadResponse(documentId, filename, markdownFilename, markdownResult.taskId(), chunks.size());
     }
 
-    private List<String> split(String content) {
-        int chunkSize = properties.chunkSize();
-        int overlap = Math.min(properties.chunkOverlap(), chunkSize / 2);
-        List<String> chunks = new ArrayList<>();
-
-        int start = 0;
-        while (start < content.length()) {
-            int end = Math.min(content.length(), start + chunkSize);
-            chunks.add(content.substring(start, end).trim());
-            if (end == content.length()) {
-                break;
-            }
-            start = Math.max(0, end - overlap);
+    private String markdownFilename(String filename) {
+        int dotIndex = filename.lastIndexOf('.');
+        if (dotIndex > 0) {
+            return filename.substring(0, dotIndex) + ".md";
         }
-        return chunks.stream().filter(chunk -> !chunk.isBlank()).toList();
+        return filename + ".md";
     }
 }
-

@@ -27,6 +27,7 @@ export interface ChatResponse {
 export interface UploadResponse {
   documentId: string;
   filename: string;
+  markdownFilename: string;
+  mineruTaskId: string;
   chunks: number;
 }
-

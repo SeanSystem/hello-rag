@@ -6,8 +6,8 @@ spring:
     name: hello-rag
   servlet:
     multipart:
-      max-file-size: 20MB
-      max-request-size: 20MB
+      max-file-size: 10MB
+      max-request-size: 10MB
   ai:
     openai:
       api-key: ${OPENAI_API_KEY:}
@@ -32,4 +32,11 @@ app:
     max-history-messages: ${RAG_MAX_HISTORY_MESSAGES:12}
     chunk-size: ${RAG_CHUNK_SIZE:1000}
     chunk-overlap: ${RAG_CHUNK_OVERLAP:150}
-
+    mineru:
+      base-url: ${MINERU_BASE_URL:https://mineru.net/api/v1/agent}
+      timeout: ${MINERU_TIMEOUT:5m}
+      poll-interval: ${MINERU_POLL_INTERVAL:3s}
+      language: ${MINERU_LANGUAGE:ch}
+      enable-table: ${MINERU_ENABLE_TABLE:true}
+      ocr: ${MINERU_OCR:false}
+      enable-formula: ${MINERU_ENABLE_FORMULA:true}

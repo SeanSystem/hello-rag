@@ -6,7 +6,7 @@
 
 - OpenAI 兼容 Chat 和 Embedding 配置
 - Chroma 本地向量库
-- 文件上传、切分、向量化入库
+- 文件上传后通过 MinerU API 统一解析为 Markdown，再切分、向量化入库
 - 多轮会话问答
 - 答案来源片段展示
 
@@ -30,6 +30,7 @@ export OPENAI_API_KEY=你的密钥
 export OPENAI_BASE_URL=https://api.openai.com
 export OPENAI_CHAT_MODEL=gpt-4o-mini
 export OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+export MINERU_BASE_URL=https://mineru.net/api/v1/agent
 ```
 
 2. 启动向量库：
@@ -78,6 +79,8 @@ Content-Type: multipart/form-data
 file=<your-file>
 ```
 
+上传接口会调用 MinerU Agent 轻量解析 API：先申请签名上传地址，再上传文件，轮询任务完成后下载 Markdown，最后按 Markdown 标题和长度切块写入向量库。默认支持 PDF、图片、Docx、PPTx、Xlsx；受 MinerU 轻量接口限制，文件大小上限为 10MB。
+
 ### 查询会话历史
 
 ```http
@@ -90,4 +93,3 @@ GET /api/conversations/{sessionId}
 - 将 Chroma 替换为 PGVector、Milvus 或 Elasticsearch
 - 增加用户体系和知识库空间隔离
 - 增加文档解析队列和索引进度查询
-

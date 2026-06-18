@@ -188,10 +188,10 @@ export default function App() {
           </div>
           <label className="upload-target">
             <Upload size={22} aria-hidden="true" />
-            <span>{isUploading ? '上传中...' : '选择文本文件'}</span>
+            <span>{isUploading ? '解析中...' : '选择文档'}</span>
             <input
               type="file"
-              accept=".txt,.md,.csv,.json,.log"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.jp2,.webp,.gif,.bmp"
               disabled={isUploading}
               onChange={(event) => handleUpload(event.target.files?.[0])}
             />
@@ -199,7 +199,7 @@ export default function App() {
           {uploadResult && (
             <div className="upload-result">
               <strong>{uploadResult.filename}</strong>
-              <span>{uploadResult.chunks} 个片段已入库</span>
+              <span>{uploadResult.markdownFilename} 已切为 {uploadResult.chunks} 个片段</span>
             </div>
           )}
         </section>
@@ -233,4 +233,3 @@ function upsertSession(sessions: SessionSummary[], id: string, question: string)
   };
   return [next, ...sessions.filter((session) => session.id !== id)];
 }
-

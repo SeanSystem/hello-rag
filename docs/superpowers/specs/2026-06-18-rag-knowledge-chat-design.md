@@ -15,7 +15,7 @@ The backend uses Spring Boot, Spring AI OpenAI-compatible chat and embedding cli
 - `ChatController`: REST entry point for chat and session history.
 - `ChatService`: keeps short-term session messages, retrieves related documents, builds RAG prompts, and returns source snippets.
 - `DocumentController`: REST entry point for file upload.
-- `DocumentIngestionService`: parses uploaded files, splits content, attaches metadata, and writes documents into `VectorStore`.
+- `DocumentIngestionService`: sends uploaded files to MinerU, receives Markdown output, splits Markdown content, attaches metadata, and writes documents into `VectorStore`.
 - `ApplicationProperties`: typed configuration for retrieval limits and model names.
 - `GlobalExceptionHandler`: consistent JSON error responses.
 
@@ -45,4 +45,3 @@ The backend returns consistent `ApiError` JSON with timestamp, status, error, an
 ## Testing
 
 Backend tests cover request validation and service behavior through Spring MVC and unit tests. Frontend verification covers TypeScript compilation and production build.
-
