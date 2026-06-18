@@ -74,6 +74,7 @@ button {
 .brand h1,
 .brand p,
 .chat-header h2,
+.document-header h2,
 .panel-heading h2,
 .welcome-state h3 {
   margin: 0;
@@ -92,7 +93,9 @@ button {
   color: #617168;
 }
 
+.module-button,
 .new-chat-button,
+.refresh-button,
 .session-item,
 .document-item,
 .composer button,
@@ -100,6 +103,37 @@ button {
   min-height: 44px;
   border-radius: 8px;
   border: 1px solid #cbd7ce;
+}
+
+.module-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.module-button,
+.refresh-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #cbd7ce;
+  background: #fff;
+  color: #17201b;
+  font-weight: 700;
+}
+
+.module-button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 10px 12px;
+}
+
+.module-button.active {
+  border-color: #1f6f54;
+  background: #e6f2ec;
+  color: #174d3b;
+  box-shadow: inset 3px 0 0 #1f6f54;
 }
 
 .new-chat-button {
@@ -112,6 +146,27 @@ button {
   background: #1f6f54;
   border-color: #1f6f54;
   font-weight: 700;
+}
+
+.module-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid #d8e0da;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.module-summary strong {
+  color: #1f6f54;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.module-summary span {
+  color: #617168;
+  font-size: 13px;
 }
 
 .session-list {
@@ -145,7 +200,8 @@ button {
   padding: 22px;
 }
 
-.chat-header {
+.chat-header,
+.document-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -163,6 +219,52 @@ button {
 
 .chat-header h2 {
   font-size: 22px;
+}
+
+.document-module {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 100dvh;
+  padding: 22px;
+}
+
+.document-header h2 {
+  font-size: 22px;
+}
+
+.refresh-button {
+  justify-content: center;
+  padding: 0 14px;
+}
+
+.refresh-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.document-workspace {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 20px;
+  min-height: 0;
+  padding-top: 20px;
+}
+
+.document-library,
+.chunk-viewer {
+  min-height: 0;
+  border: 1px solid #d8e0da;
+  border-radius: 8px;
+  background: #f8faf8;
+  padding: 18px;
+}
+
+.document-library {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 20px;
 }
 
 .status-pill {
@@ -337,8 +439,7 @@ button {
   overflow-y: auto;
 }
 
-.document-browser,
-.chunk-viewer {
+.document-browser {
   min-height: 0;
 }
 
@@ -349,8 +450,9 @@ button {
   gap: 10px;
 }
 
-.document-list {
-  max-height: 220px;
+.document-library .document-list {
+  max-height: none;
+  height: 100%;
   overflow-y: auto;
 }
 
@@ -380,9 +482,26 @@ button {
 }
 
 .chunk-list {
-  max-height: min(48dvh, 520px);
+  max-height: none;
+  height: calc(100dvh - 210px);
   overflow-y: auto;
   padding-right: 2px;
+}
+
+.chunk-document-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #d8e0da;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.chunk-document-meta span {
+  color: #617168;
+  font-size: 13px;
 }
 
 .chunk-item {
@@ -444,6 +563,19 @@ button {
     grid-column: 1 / -1;
     border-width: 1px 0 0;
   }
+
+  .document-module {
+    grid-column: 2;
+  }
+
+  .document-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .chunk-list {
+    height: auto;
+    max-height: 62dvh;
+  }
 }
 
 @media (max-width: 760px) {
@@ -456,9 +588,14 @@ button {
     border-width: 0 0 1px;
   }
 
+  .document-module,
   .chat-panel {
     min-height: 70dvh;
     padding: 16px;
+  }
+
+  .document-module {
+    grid-column: 1;
   }
 
   .message {
