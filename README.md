@@ -5,7 +5,7 @@
 ## 功能范围
 
 - OpenAI 兼容 Chat 和 Embedding 配置
-- Chroma 本地向量库
+- Milvus 本地向量库
 - 文件上传后通过 MinerU API 统一解析为 Markdown，再切分、向量化入库
 - 多轮会话问答
 - 答案来源片段展示
@@ -16,7 +16,7 @@
 hello-rag/
   backend/              # Spring Boot + Spring AI
   frontend/             # React + Vite
-  docker-compose.yml    # Chroma 本地向量库
+  docker-compose.yml    # Milvus Standalone 本地向量库
   .env.example          # 环境变量示例
 ```
 
@@ -36,7 +36,7 @@ export MINERU_BASE_URL=https://mineru.net/api/v1/agent
 2. 启动向量库：
 
 ```bash
-docker compose up -d chroma
+docker compose up -d milvus-standalone
 ```
 
 3. 启动后端：
@@ -54,7 +54,7 @@ npm install
 npm run dev
 ```
 
-前端默认运行在 `http://localhost:5173`，并通过 Vite 代理访问 `http://localhost:8080/api`。
+前端默认运行在 `http://localhost:5173`，并通过 Vite 代理访问 `http://localhost:8080/api`。Milvus gRPC 端口为 `19530`，Web/健康检查端口为 `9091`，MinIO 控制台为 `http://localhost:9001`。
 
 ## API
 
@@ -90,6 +90,6 @@ GET /api/conversations/{sessionId}
 ## 后续可扩展方向
 
 - 将会话历史从内存迁移到 MySQL/PostgreSQL/Redis
-- 将 Chroma 替换为 PGVector、Milvus 或 Elasticsearch
+- 将 Milvus 从本地 Standalone 迁移到远程 Milvus/Zilliz Cloud
 - 增加用户体系和知识库空间隔离
 - 增加文档解析队列和索引进度查询

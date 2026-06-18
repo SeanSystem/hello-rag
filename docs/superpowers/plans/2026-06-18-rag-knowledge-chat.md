@@ -4,9 +4,9 @@
 
 **Goal:** Scaffold a Spring AI RAG knowledge-base chat project with a React frontend.
 
-**Architecture:** Use a monorepo with `backend/` for Spring Boot/Spring AI and `frontend/` for Vite React. The backend exposes chat, history, and upload APIs, keeps conversation memory in process, writes uploaded document chunks into Chroma, and retrieves context for OpenAI-compatible chat completion.
+**Architecture:** Use a monorepo with `backend/` for Spring Boot/Spring AI and `frontend/` for Vite React. The backend exposes chat, history, and upload APIs, keeps conversation memory in process, writes uploaded document chunks into Milvus, and retrieves context for OpenAI-compatible chat completion.
 
-**Tech Stack:** Java 17, Spring Boot, Spring AI OpenAI + Chroma VectorStore, Maven Wrapper, React, Vite, TypeScript, Docker Compose.
+**Tech Stack:** Java 17, Spring Boot, Spring AI OpenAI + Milvus VectorStore, Maven Wrapper, React, Vite, TypeScript, Docker Compose.
 
 ---
 

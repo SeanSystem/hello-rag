@@ -20,10 +20,17 @@ spring:
         options:
           model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
     vectorstore:
-      chroma:
+      milvus:
         client:
-          host: ${CHROMA_URL:http://localhost:8000}
-        collection-name: ${CHROMA_COLLECTION:hello_rag}
+          host: ${MILVUS_HOST:localhost}
+          port: ${MILVUS_PORT:19530}
+          username: ${MILVUS_USERNAME:}
+          password: ${MILVUS_PASSWORD:}
+        database-name: ${MILVUS_DATABASE:default}
+        collection-name: ${MILVUS_COLLECTION:hello_rag}
+        embedding-dimension: ${MILVUS_EMBEDDING_DIMENSION:1536}
+        index-type: ${MILVUS_INDEX_TYPE:IVF_FLAT}
+        metric-type: ${MILVUS_METRIC_TYPE:COSINE}
         initialize-schema: true
 
 app:

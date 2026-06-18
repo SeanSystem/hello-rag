@@ -8,7 +8,7 @@ Build a starter RAG knowledge-base Q&A project with separated Spring AI backend 
 
 The repository is a monorepo with `backend/` and `frontend/`. The backend owns ingestion, vector search, chat memory, and RAG prompt orchestration. The frontend owns the chat workspace, session selection, document upload, and answer source display.
 
-The backend uses Spring Boot, Spring AI OpenAI-compatible chat and embedding clients, and Spring AI's `VectorStore` abstraction. Chroma runs from Docker Compose for local development. Conversation history is initially in memory so the framework remains lightweight; it can later move to JDBC or Redis without changing the REST contract.
+The backend uses Spring Boot, Spring AI OpenAI-compatible chat and embedding clients, and Spring AI's `VectorStore` abstraction. Milvus Standalone runs from Docker Compose for local development. Conversation history is initially in memory so the framework remains lightweight; it can later move to JDBC or Redis without changing the REST contract.
 
 ## Backend Components
 
@@ -36,7 +36,7 @@ Chat responses include a `sessionId`, assistant `answer`, and `sources` array co
 
 ## Local Development
 
-Users start Chroma through `docker compose up -d chroma`, configure OpenAI-compatible settings through environment variables, start the backend with Maven Wrapper, and start the frontend with npm. The frontend proxies `/api` requests to the backend.
+Users start Milvus through `docker compose up -d milvus-standalone`, configure OpenAI-compatible settings through environment variables, start the backend with Maven Wrapper, and start the frontend with npm. The frontend proxies `/api` requests to the backend.
 
 ## Error Handling
 
