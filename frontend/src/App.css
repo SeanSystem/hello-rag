@@ -94,6 +94,7 @@ button {
 
 .new-chat-button,
 .session-item,
+.document-item,
 .composer button,
 .upload-target {
   min-height: 44px;
@@ -336,6 +337,89 @@ button {
   overflow-y: auto;
 }
 
+.document-browser,
+.chunk-viewer {
+  min-height: 0;
+}
+
+.document-list,
+.chunk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.document-list {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.document-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  padding: 10px 12px;
+  background: #fff;
+  color: #17201b;
+  text-align: left;
+}
+
+.document-item.active {
+  border-color: #1f6f54;
+  box-shadow: inset 3px 0 0 #1f6f54;
+}
+
+.document-item span,
+.source-item small,
+.chunk-item small,
+.chunk-item header span {
+  color: #617168;
+  font-size: 12px;
+}
+
+.chunk-list {
+  max-height: min(48dvh, 520px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.chunk-item {
+  padding: 12px;
+  border: 1px solid #d8e0da;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.chunk-item header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.chunk-item small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.chunk-item pre {
+  max-height: 260px;
+  margin: 10px 0 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  padding: 10px;
+  background: #f3f6f4;
+  color: #22332b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
 .source-item p {
   margin: 8px 0 0;
   line-height: 1.55;
@@ -381,4 +465,3 @@ button {
     max-width: 100%;
   }
 }
-

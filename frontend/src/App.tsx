@@ -1,7 +1,7 @@
-import { FormEvent, useMemo, useState } from 'react';
-import { FileText, Loader2, MessageSquarePlus, Send, Upload } from 'lucide-react';
-import { sendChatMessage, uploadDocument } from './api';
-import type { ChatMessage, SourceSnippet, UploadResponse } from './types';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FileText, Layers, Loader2, MessageSquarePlus, Send, Upload } from 'lucide-react';
+import { fetchDocumentChunks, fetchDocuments, sendChatMessage, uploadDocument } from './api';
+import type { ChatMessage, DocumentChunksResponse, SourceSnippet, StoredDocument, UploadResponse } from './types';
 
 interface SessionSummary {
   id: string;
@@ -25,7 +25,12 @@ export default function App() {
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
+  const [isLoadingChunks, setIsLoadingChunks] = useState(false);
   const [uploadResult, setUploadResult] = useState<UploadResponse | null>(null);
+  const [documents, setDocuments] = useState<StoredDocument[]>([]);
+  const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null);
+  const [chunkDetail, setChunkDetail] = useState<DocumentChunksResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const canSend = input.trim().length > 0 && !isSending;
@@ -34,6 +39,42 @@ export default function App() {
     if (!activeSessionId) return '新会话';
     return sessions.find((session) => session.id === activeSessionId)?.title ?? `会话 ${shortSession(activeSessionId)}`;
   }, [activeSessionId, sessions]);
+
+  useEffect(() => {
+    void loadDocuments();
+  }, []);
+
+  async function loadDocuments(selectDocumentId?: string) {
+    setIsLoadingDocuments(true);
+    try {
+      const response = await fetchDocuments();
+      setDocuments(response);
+      const nextSelectedId = selectDocumentId ?? selectedDocumentId;
+      if (nextSelectedId && response.some((document) => document.documentId === nextSelectedId)) {
+        await loadDocumentChunks(nextSelectedId);
+      } else if (!nextSelectedId) {
+        setChunkDetail(null);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '文档列表加载失败');
+    } finally {
+      setIsLoadingDocuments(false);
+    }
+  }
+
+  async function loadDocumentChunks(documentId: string) {
+    setSelectedDocumentId(documentId);
+    setIsLoadingChunks(true);
+    setError(null);
+    try {
+      const response = await fetchDocumentChunks(documentId);
+      setChunkDetail(response);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '切块内容加载失败');
+    } finally {
+      setIsLoadingChunks(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -81,6 +122,7 @@ export default function App() {
     try {
       const response = await uploadDocument(file);
       setUploadResult(response);
+      await loadDocuments(response.documentId);
     } catch (err) {
       setError(err instanceof Error ? err.message : '上传失败');
     } finally {
@@ -213,11 +255,63 @@ export default function App() {
             <p className="empty-copy">回答后会显示命中的片段</p>
           ) : (
             sources.map((source, index) => (
-              <article className="source-item" key={`${source.documentId}-${index}`}>
+              <article className="source-item" key={`${source.documentId}-${source.chunkId}-${index}`}>
                 <strong>{source.title}</strong>
+                {source.chunkIndex != null && <small>Chunk #{source.chunkIndex + 1}</small>}
                 <p>{source.snippet}</p>
               </article>
             ))
+          )}
+        </section>
+
+        <section className="document-browser">
+          <div className="panel-heading">
+            <Layers size={18} aria-hidden="true" />
+            <h2>已上传文档</h2>
+          </div>
+          {isLoadingDocuments ? (
+            <p className="empty-copy">正在加载文档</p>
+          ) : documents.length === 0 ? (
+            <p className="empty-copy">暂无已入库文档</p>
+          ) : (
+            <div className="document-list">
+              {documents.map((document) => (
+                <button
+                  className={document.documentId === selectedDocumentId ? 'document-item active' : 'document-item'}
+                  key={document.documentId}
+                  type="button"
+                  onClick={() => loadDocumentChunks(document.documentId)}
+                >
+                  <strong>{document.filename}</strong>
+                  <span>{document.chunkCount} 个切块 · {shortSession(document.documentId)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="chunk-viewer">
+          <div className="panel-heading">
+            <FileText size={18} aria-hidden="true" />
+            <h2>切块内容</h2>
+          </div>
+          {isLoadingChunks ? (
+            <p className="empty-copy">正在加载切块</p>
+          ) : !chunkDetail ? (
+            <p className="empty-copy">选择文档后查看完整切块</p>
+          ) : (
+            <div className="chunk-list">
+              {chunkDetail.chunks.map((chunk) => (
+                <article className="chunk-item" key={chunk.id}>
+                  <header>
+                    <strong>Chunk #{chunk.chunkIndex + 1}</strong>
+                    <span>{chunk.charCount} 字符</span>
+                  </header>
+                  <small>{chunk.id}</small>
+                  <pre>{chunk.content}</pre>
+                </article>
+              ))}
+            </div>
           )}
         </section>
       </aside>

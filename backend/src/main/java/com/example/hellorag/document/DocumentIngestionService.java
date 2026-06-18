@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,15 +22,18 @@ public class DocumentIngestionService {
     private final VectorStore vectorStore;
     private final MineruMarkdownClient mineruMarkdownClient;
     private final MarkdownChunker markdownChunker;
+    private final DocumentChunkRepository documentChunkRepository;
 
     public DocumentIngestionService(
             VectorStore vectorStore,
             MineruMarkdownClient mineruMarkdownClient,
-            MarkdownChunker markdownChunker
+            MarkdownChunker markdownChunker,
+            DocumentChunkRepository documentChunkRepository
     ) {
         this.vectorStore = vectorStore;
         this.mineruMarkdownClient = mineruMarkdownClient;
         this.markdownChunker = markdownChunker;
+        this.documentChunkRepository = documentChunkRepository;
     }
 
     public UploadResponse ingest(MultipartFile file) throws IOException {
@@ -52,19 +57,43 @@ public class DocumentIngestionService {
         }
         log.info("Markdown chunking completed documentId={} chunks={}", documentId, markdownChunks.size());
 
-        List<Document> chunks = markdownChunks.stream()
-                .map(chunk -> new Document(chunk, Map.of(
+        StoredDocument storedDocument = new StoredDocument(
+                documentId,
+                filename,
+                markdownFilename,
+                markdownResult.taskId(),
+                markdownResult.markdownUrl(),
+                markdownChunks.size(),
+                Instant.now()
+        );
+        List<StoredDocumentChunk> storedChunks = new ArrayList<>(markdownChunks.size());
+        List<Document> chunks = new ArrayList<>(markdownChunks.size());
+        for (int i = 0; i < markdownChunks.size(); i++) {
+            String chunk = markdownChunks.get(i);
+            String chunkId = UUID.randomUUID().toString();
+            storedChunks.add(new StoredDocumentChunk(
+                    chunkId,
+                    documentId,
+                    i,
+                    chunk,
+                    chunk.length()
+            ));
+            chunks.add(new Document(chunk, Map.of(
                         "documentId", documentId,
+                        "chunkId", chunkId,
+                        "chunkIndex", i,
                         "title", filename,
                         "markdownFilename", markdownFilename,
                         "mineruTaskId", markdownResult.taskId(),
                         "markdownUrl", markdownResult.markdownUrl()
-                )))
-                .toList();
+                )));
+        }
 
         vectorStore.add(chunks);
         log.info("Vector store write completed documentId={} filename={} chunks={}",
                 documentId, filename, chunks.size());
+        documentChunkRepository.save(storedDocument, storedChunks);
+        log.info("Document chunks persisted documentId={} chunks={}", documentId, storedChunks.size());
         return new UploadResponse(documentId, filename, markdownFilename, markdownResult.taskId(), chunks.size());
     }
 

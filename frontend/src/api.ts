@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatRequest, ChatResponse, UploadResponse } from './types';
+import type { ChatMessage, ChatRequest, ChatResponse, DocumentChunksResponse, StoredDocument, UploadResponse } from './types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, options);
@@ -33,3 +33,10 @@ export function uploadDocument(file: File): Promise<UploadResponse> {
   });
 }
 
+export function fetchDocuments(): Promise<StoredDocument[]> {
+  return request<StoredDocument[]>('/api/documents');
+}
+
+export function fetchDocumentChunks(documentId: string): Promise<DocumentChunksResponse> {
+  return request<DocumentChunksResponse>(`/api/documents/${encodeURIComponent(documentId)}/chunks`);
+}

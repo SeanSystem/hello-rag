@@ -1,0 +1,25 @@
+package com.example.hellorag.document;
+
+import java.time.Instant;
+
+public record DocumentListItem(
+        String documentId,
+        String filename,
+        String markdownFilename,
+        String mineruTaskId,
+        String markdownUrl,
+        int chunkCount,
+        Instant createdAt
+) {
+    public static DocumentListItem from(StoredDocument document) {
+        return new DocumentListItem(
+                document.documentId(),
+                document.filename(),
+                document.markdownFilename(),
+                document.mineruTaskId(),
+                document.markdownUrl(),
+                document.chunkCount(),
+                document.createdAt()
+        );
+    }
+}

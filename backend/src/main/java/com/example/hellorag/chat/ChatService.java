@@ -114,6 +114,8 @@ public class ChatService {
     private SourceSnippet toSourceSnippet(Document document) {
         return new SourceSnippet(
                 metadataText(document, "documentId", ""),
+                metadataText(document, "chunkId", ""),
+                metadataInteger(document, "chunkIndex"),
                 metadataText(document, "title", "Untitled document"),
                 abbreviate(document.getText(), 420),
                 score(document)
@@ -131,6 +133,21 @@ public class ChatService {
     private String metadataText(Document document, String key, String fallback) {
         Object value = document.getMetadata().get(key);
         return value == null ? fallback : value.toString();
+    }
+
+    private Integer metadataInteger(Document document, String key) {
+        Object value = document.getMetadata().get(key);
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value instanceof String text) {
+            try {
+                return Integer.parseInt(text);
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private String abbreviate(String text, int maxLength) {
@@ -151,4 +168,3 @@ public class ChatService {
         return value != null && !value.isBlank();
     }
 }
-
