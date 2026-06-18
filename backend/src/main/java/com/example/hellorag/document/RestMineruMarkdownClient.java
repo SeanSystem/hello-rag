@@ -1,25 +1,37 @@
 package com.example.hellorag.document;
 
 import com.example.hellorag.config.ApplicationProperties;
+import com.example.hellorag.common.ExternalServiceException;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Map;
 
 @Component
 public class RestMineruMarkdownClient implements MineruMarkdownClient {
 
     private final RestClient restClient;
+    private final ObjectMapper objectMapper;
+    private final SignedUrlUploader signedUrlUploader;
     private final ApplicationProperties.MineruProperties properties;
 
-    public RestMineruMarkdownClient(RestClient.Builder restClientBuilder, ApplicationProperties applicationProperties) {
+    public RestMineruMarkdownClient(
+            RestClient.Builder restClientBuilder,
+            ObjectMapper objectMapper,
+            SignedUrlUploader signedUrlUploader,
+            ApplicationProperties applicationProperties
+    ) {
         this.restClient = restClientBuilder.build();
+        this.objectMapper = objectMapper;
+        this.signedUrlUploader = signedUrlUploader;
         this.properties = applicationProperties.mineru();
     }
 
@@ -37,34 +49,29 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
 
     private MineruCreateTaskResponse createTask(MultipartFile file) {
         String filename = file.getOriginalFilename() == null ? "uploaded-document.pdf" : file.getOriginalFilename();
-        Map<String, Object> body = Map.of(
-                "file_name", filename,
-                "language", properties.language(),
-                "enable_table", properties.enableTable(),
-                "is_ocr", properties.ocr(),
-                "enable_formula", properties.enableFormula()
+        MineruCreateTaskRequest request = new MineruCreateTaskRequest(
+                filename,
+                properties.language(),
+                properties.enableTable(),
+                properties.ocr(),
+                properties.enableFormula()
         );
 
         MineruCreateTaskResponse response = restClient.post()
                 .uri(normalizedBaseUrl() + "/parse/file")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
+                .body(toJson(request))
                 .retrieve()
                 .body(MineruCreateTaskResponse.class);
 
         if (response == null || response.code() != 0 || response.data() == null) {
-            throw new IllegalStateException("MinerU task creation failed: " + message(response));
+            throw new IllegalArgumentException("MinerU task creation failed: " + message(response));
         }
         return response;
     }
 
     private void uploadFile(String fileUrl, MultipartFile file) throws IOException {
-        restClient.put()
-                .uri(fileUrl)
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .body(file.getBytes())
-                .retrieve()
-                .toBodilessEntity();
+        signedUrlUploader.upload(fileUrl, file.getBytes());
     }
 
     private MineruTaskData pollUntilDone(String taskId) {
@@ -76,7 +83,7 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
                     .body(MineruTaskResponse.class);
 
             if (response == null || response.code() != 0 || response.data() == null) {
-                throw new IllegalStateException("MinerU polling failed: " + message(response));
+                throw new IllegalArgumentException("MinerU polling failed: " + message(response));
             }
 
             MineruTaskData data = response.data();
@@ -84,7 +91,7 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
                 return data;
             }
             if ("failed".equals(data.state())) {
-                throw new IllegalStateException("MinerU parse failed: " + data.errMsg());
+                throw new IllegalArgumentException("MinerU parse failed: " + data.errMsg());
             }
             sleep(properties.pollInterval());
         }
@@ -92,10 +99,14 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
     }
 
     private String downloadMarkdown(String markdownUrl) {
-        return restClient.get()
-                .uri(markdownUrl)
-                .retrieve()
-                .body(String.class);
+        try {
+            return restClient.get()
+                    .uri(markdownUrl)
+                    .retrieve()
+                    .body(String.class);
+        } catch (RestClientException ex) {
+            throw new ExternalServiceException("MinerU Markdown result is unavailable: " + markdownUrl, ex);
+        }
     }
 
     private void sleep(Duration duration) {
@@ -116,12 +127,29 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
         return response == null ? "empty response" : response.msg();
     }
 
+    private String toJson(MineruCreateTaskRequest request) {
+        try {
+            return objectMapper.writeValueAsString(request);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to serialize MinerU task request.", ex);
+        }
+    }
+
     private interface MineruApiResponse<T> {
         int code();
 
         String msg();
 
         T data();
+    }
+
+    private record MineruCreateTaskRequest(
+            @JsonProperty("file_name") String fileName,
+            String language,
+            @JsonProperty("enable_table") boolean enableTable,
+            @JsonProperty("is_ocr") boolean ocr,
+            @JsonProperty("enable_formula") boolean enableFormula
+    ) {
     }
 
     private record MineruCreateTaskResponse(int code, String msg, MineruCreateTaskData data) implements MineruApiResponse<MineruCreateTaskData> {
@@ -144,4 +172,3 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
     ) {
     }
 }
-
