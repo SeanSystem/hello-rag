@@ -25,7 +25,7 @@ class RestMineruMarkdownClientTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         RecordingSignedUrlUploader uploader = new RecordingSignedUrlUploader();
-        RestMineruMarkdownClient client = new RestMineruMarkdownClient(builder, new ObjectMapper(), uploader, properties());
+        RestMineruMarkdownClient client = new RestMineruMarkdownClient(builder.build(), new ObjectMapper(), uploader, properties());
         MockMultipartFile file = new MockMultipartFile("file", "document.pdf", "application/pdf", "pdf".getBytes());
 
         server.expect(once(), requestTo("https://mineru.example/api/v1/agent/parse/file"))

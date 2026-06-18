@@ -5,10 +5,12 @@ import com.example.hellorag.common.ExternalServiceException;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientException;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -23,13 +25,28 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
     private final SignedUrlUploader signedUrlUploader;
     private final ApplicationProperties.MineruProperties properties;
 
+    @Autowired
     public RestMineruMarkdownClient(
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
             SignedUrlUploader signedUrlUploader,
             ApplicationProperties applicationProperties
     ) {
-        this.restClient = restClientBuilder.build();
+        this.restClient = restClientBuilder
+                .requestFactory(requestFactory(applicationProperties.mineru().timeout()))
+                .build();
+        this.objectMapper = objectMapper;
+        this.signedUrlUploader = signedUrlUploader;
+        this.properties = applicationProperties.mineru();
+    }
+
+    RestMineruMarkdownClient(
+            RestClient restClient,
+            ObjectMapper objectMapper,
+            SignedUrlUploader signedUrlUploader,
+            ApplicationProperties applicationProperties
+    ) {
+        this.restClient = restClient;
         this.objectMapper = objectMapper;
         this.signedUrlUploader = signedUrlUploader;
         this.properties = applicationProperties.mineru();
@@ -57,12 +74,17 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
                 properties.enableFormula()
         );
 
-        MineruCreateTaskResponse response = restClient.post()
-                .uri(normalizedBaseUrl() + "/parse/file")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(toJson(request))
-                .retrieve()
-                .body(MineruCreateTaskResponse.class);
+        MineruCreateTaskResponse response;
+        try {
+            response = restClient.post()
+                    .uri(normalizedBaseUrl() + "/parse/file")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(toJson(request))
+                    .retrieve()
+                    .body(MineruCreateTaskResponse.class);
+        } catch (RestClientException ex) {
+            throw new ExternalServiceException("MinerU task creation is unavailable: " + normalizedBaseUrl() + "/parse/file", ex);
+        }
 
         if (response == null || response.code() != 0 || response.data() == null) {
             throw new IllegalArgumentException("MinerU task creation failed: " + message(response));
@@ -77,10 +99,15 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
     private MineruTaskData pollUntilDone(String taskId) {
         Instant deadline = Instant.now().plus(properties.timeout());
         while (Instant.now().isBefore(deadline)) {
-            MineruTaskResponse response = restClient.get()
-                    .uri(normalizedBaseUrl() + "/parse/" + taskId)
-                    .retrieve()
-                    .body(MineruTaskResponse.class);
+            MineruTaskResponse response;
+            try {
+                response = restClient.get()
+                        .uri(normalizedBaseUrl() + "/parse/" + taskId)
+                        .retrieve()
+                        .body(MineruTaskResponse.class);
+            } catch (RestClientException ex) {
+                throw new ExternalServiceException("MinerU polling is unavailable for task " + taskId + ".", ex);
+            }
 
             if (response == null || response.code() != 0 || response.data() == null) {
                 throw new IllegalArgumentException("MinerU polling failed: " + message(response));
@@ -133,6 +160,13 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("Failed to serialize MinerU task request.", ex);
         }
+    }
+
+    private SimpleClientHttpRequestFactory requestFactory(Duration timeout) {
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(timeout);
+        requestFactory.setReadTimeout(timeout);
+        return requestFactory;
     }
 
     private interface MineruApiResponse<T> {
