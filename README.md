@@ -30,6 +30,13 @@ cp .env.example .env
 
 后端会自动读取根目录 `.env`。默认模型配置为阿里百炼 OpenAI 兼容接口：对话模型 `deepseek-v4-flash`，向量模型 `tongyi-embedding-vision-plus-2026-03-06`，Milvus 向量维度 `1152`。
 
+如果本机开启了代理或 VPN，并且 MinerU 返回的 Markdown CDN 链接下载时报 TLS 握手错误，可以在 `.env` 中配置 `MINERU_PROXY_HOST` 和 `MINERU_PROXY_PORT`。例如 macOS 系统代理是 `127.0.0.1:7890` 时：
+
+```properties
+MINERU_PROXY_HOST=127.0.0.1
+MINERU_PROXY_PORT=7890
+```
+
 2. 启动向量库：
 
 ```bash

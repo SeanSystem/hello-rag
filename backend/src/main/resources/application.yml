@@ -56,3 +56,6 @@ app:
       enable-table: ${MINERU_ENABLE_TABLE:true}
       ocr: ${MINERU_OCR:false}
       enable-formula: ${MINERU_ENABLE_FORMULA:true}
+      proxy:
+        host: ${MINERU_PROXY_HOST:}
+        port: ${MINERU_PROXY_PORT:0}

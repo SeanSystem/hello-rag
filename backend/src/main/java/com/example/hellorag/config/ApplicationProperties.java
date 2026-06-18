@@ -26,7 +26,8 @@ public record ApplicationProperties(
                     "ch",
                     true,
                     false,
-                    true
+                    true,
+                    new MineruProxyProperties(null, null)
             );
         }
     }
@@ -38,7 +39,8 @@ public record ApplicationProperties(
             @NotBlank String language,
             boolean enableTable,
             boolean ocr,
-            boolean enableFormula
+            boolean enableFormula,
+            MineruProxyProperties proxy
     ) {
         public MineruProperties {
             if (timeout == null) {
@@ -47,6 +49,18 @@ public record ApplicationProperties(
             if (pollInterval == null) {
                 pollInterval = Duration.ofSeconds(3);
             }
+            if (proxy == null) {
+                proxy = new MineruProxyProperties(null, null);
+            }
+        }
+    }
+
+    public record MineruProxyProperties(
+            String host,
+            Integer port
+    ) {
+        public boolean enabled() {
+            return host != null && !host.isBlank() && port != null && port > 0;
         }
     }
 }

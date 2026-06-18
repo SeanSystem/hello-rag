@@ -16,6 +16,8 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -41,11 +43,14 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
             ApplicationProperties applicationProperties
     ) {
         this.restClient = restClientBuilder
-                .requestFactory(requestFactory(applicationProperties.mineru().timeout()))
+                .requestFactory(requestFactory(applicationProperties.mineru().timeout(), applicationProperties.mineru().proxy()))
                 .build();
         this.objectMapper = objectMapper;
         this.signedUrlUploader = signedUrlUploader;
         this.properties = applicationProperties.mineru();
+        if (this.properties.proxy().enabled()) {
+            log.info("MinerU HTTP proxy enabled host={} port={}", this.properties.proxy().host(), this.properties.proxy().port());
+        }
     }
 
     RestMineruMarkdownClient(
@@ -215,10 +220,16 @@ public class RestMineruMarkdownClient implements MineruMarkdownClient {
         return file.getOriginalFilename() == null ? "uploaded-document.pdf" : file.getOriginalFilename();
     }
 
-    private SimpleClientHttpRequestFactory requestFactory(Duration timeout) {
+    static SimpleClientHttpRequestFactory requestFactory(Duration timeout, ApplicationProperties.MineruProxyProperties proxyProperties) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(timeout);
         requestFactory.setReadTimeout(timeout);
+        if (proxyProperties != null && proxyProperties.enabled()) {
+            requestFactory.setProxy(new Proxy(
+                    Proxy.Type.HTTP,
+                    new InetSocketAddress(proxyProperties.host(), proxyProperties.port())
+            ));
+        }
         return requestFactory;
     }
 

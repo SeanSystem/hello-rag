@@ -8,8 +8,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import java.lang.reflect.Field;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -123,6 +127,18 @@ class RestMineruMarkdownClientTest {
         server.verify();
     }
 
+    @Test
+    void createsRequestFactoryWithConfiguredMineruProxy() throws Exception {
+        SimpleClientHttpRequestFactory requestFactory = RestMineruMarkdownClient.requestFactory(
+                Duration.ofSeconds(5),
+                new ApplicationProperties.MineruProxyProperties("127.0.0.1", 7890)
+        );
+
+        Proxy proxy = (Proxy) field(requestFactory, "proxy").get(requestFactory);
+        assertThat(proxy.type()).isEqualTo(Proxy.Type.HTTP);
+        assertThat(proxy.address()).isEqualTo(new InetSocketAddress("127.0.0.1", 7890));
+    }
+
     private static final class RecordingSignedUrlUploader implements SignedUrlUploader {
         private String signedUrl;
         private byte[] content;
@@ -147,8 +163,15 @@ class RestMineruMarkdownClientTest {
                         "ch",
                         true,
                         false,
-                        true
+                        true,
+                        new ApplicationProperties.MineruProxyProperties(null, null)
                 )
         );
+    }
+
+    private Field field(Object target, String name) throws NoSuchFieldException {
+        Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
     }
 }
