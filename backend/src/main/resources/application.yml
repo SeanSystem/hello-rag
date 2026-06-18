@@ -20,7 +20,7 @@ spring:
   ai:
     openai:
       api-key: ${OPENAI_API_KEY:}
-      base-url: ${OPENAI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      base-url: ${OPENAI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
       chat:
         options:
           model: ${OPENAI_CHAT_MODEL:deepseek-v4-flash}
@@ -48,6 +48,8 @@ app:
     max-history-messages: ${RAG_MAX_HISTORY_MESSAGES:12}
     chunk-size: ${RAG_CHUNK_SIZE:1000}
     chunk-overlap: ${RAG_CHUNK_OVERLAP:150}
+    dashscope:
+      embedding-endpoint: ${DASHSCOPE_EMBEDDING_ENDPOINT:https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding}
     mineru:
       base-url: ${MINERU_BASE_URL:https://mineru.net/api/v1/agent}
       timeout: ${MINERU_TIMEOUT:5m}
