@@ -1,0 +1,23 @@
+.DS_Store
+.idea/
+.vscode/
+
+# Java
+target/
+*.class
+*.log
+
+# Maven wrapper runtime
+backend/.mvn/wrapper/maven-wrapper.jar
+backend/.mvn/apache-maven-*/
+backend/.mvn/apache-maven-*-bin.tar.gz
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# Env
+.env
+.env.*
+!.env.example
