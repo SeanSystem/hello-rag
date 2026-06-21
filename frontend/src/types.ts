@@ -34,6 +34,23 @@ export interface ChatResponse {
   sources: SourceSnippet[];
 }
 
+export interface ChatStreamMetadata {
+  sessionId: string;
+  sources: SourceSnippet[];
+}
+
+export interface ChatStreamDelta {
+  content: string;
+}
+
+export interface ChatStreamDone {
+  sessionId: string;
+}
+
+export interface ChatStreamError {
+  message: string;
+}
+
 export interface UploadResponse {
   documentId: string;
   filename: string;

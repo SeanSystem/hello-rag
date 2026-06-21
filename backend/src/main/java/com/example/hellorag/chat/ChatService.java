@@ -8,6 +8,7 @@ import org.springframework.ai.document.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 public class ChatService {
@@ -51,6 +53,88 @@ public class ChatService {
 
     public ChatResponse chat(ChatRequest request) {
         long requestStart = System.currentTimeMillis();
+        PreparedChatRequest prepared = prepareChatRequest(request);
+        long chatStart = System.currentTimeMillis();
+        String answer = chatClient.prompt()
+                .system(SYSTEM_PROMPT)
+                .user(prepared.prompt())
+                .call()
+                .content();
+        log.info("Chat completion completed sessionId={} elapsedMs={} answerChars={}",
+                prepared.sessionId(),
+                System.currentTimeMillis() - chatStart,
+                answer == null ? 0 : answer.length());
+
+        persistConversation(prepared, answer);
+        log.info("RAG request completed sessionId={} totalElapsedMs={}",
+                prepared.sessionId(),
+                System.currentTimeMillis() - requestStart);
+
+        return new ChatResponse(prepared.sessionId(), answer, prepared.sources());
+    }
+
+    public SseEmitter streamChat(ChatRequest request) {
+        SseEmitter emitter = new SseEmitter(0L);
+        CompletableFuture.runAsync(() -> streamChat(request, emitter));
+        return emitter;
+    }
+
+    public List<ChatMessageDto> history(String sessionId) {
+        return conversationRepository.findMessages(sessionId).stream()
+                .sorted(Comparator.comparing(ChatMessageDto::createdAt))
+                .toList();
+    }
+
+    public List<ChatSessionDto> sessions() {
+        return conversationRepository.findAllSessions();
+    }
+
+    private void streamChat(ChatRequest request, SseEmitter emitter) {
+        long requestStart = System.currentTimeMillis();
+        PreparedChatRequest prepared = null;
+        try {
+            prepared = prepareChatRequest(request);
+            sendEvent(emitter, "metadata", new ChatStreamEvent.Metadata(prepared.sessionId(), prepared.sources()));
+
+            StringBuilder answer = new StringBuilder();
+            long chatStart = System.currentTimeMillis();
+            chatClient.prompt()
+                    .system(SYSTEM_PROMPT)
+                    .user(prepared.prompt())
+                    .stream()
+                    .content()
+                    .doOnNext(content -> {
+                        if (content == null || content.isEmpty()) {
+                            return;
+                        }
+                        answer.append(content);
+                        sendEvent(emitter, "delta", new ChatStreamEvent.Delta(content));
+                    })
+                    .blockLast();
+            log.info("Streaming chat completion completed sessionId={} elapsedMs={} answerChars={}",
+                    prepared.sessionId(),
+                    System.currentTimeMillis() - chatStart,
+                    answer.length());
+
+            persistConversation(prepared, answer.toString());
+            sendEvent(emitter, "done", new ChatStreamEvent.Done(prepared.sessionId()));
+            emitter.complete();
+            log.info("Streaming RAG request completed sessionId={} totalElapsedMs={}",
+                    prepared.sessionId(),
+                    System.currentTimeMillis() - requestStart);
+        } catch (Exception ex) {
+            String sessionId = prepared == null ? request.sessionId() : prepared.sessionId();
+            log.warn("Streaming RAG request failed sessionId={}", sessionId, ex);
+            try {
+                sendEvent(emitter, "error", new ChatStreamEvent.Error(ex.getMessage() == null ? "Chat stream failed" : ex.getMessage()));
+            } catch (Exception ignored) {
+                // The client may already have disconnected.
+            }
+            emitter.completeWithError(ex);
+        }
+    }
+
+    private PreparedChatRequest prepareChatRequest(ChatRequest request) {
         String sessionId = hasText(request.sessionId()) ? request.sessionId() : UUID.randomUUID().toString();
         String userMessage = request.message().trim();
         log.info("RAG request started sessionId={} questionChars={} requestedTopK={}",
@@ -93,42 +177,29 @@ public class ChatService {
                 recentHistoryCount(history),
                 parentContexts.size(),
                 prompt.length());
-        long chatStart = System.currentTimeMillis();
-        String answer = chatClient.prompt()
-                .system(SYSTEM_PROMPT)
-                .user(prompt)
-                .call()
-                .content();
-        log.info("Chat completion completed sessionId={} elapsedMs={} answerChars={}",
-                sessionId,
-                System.currentTimeMillis() - chatStart,
-                answer == null ? 0 : answer.length());
 
+        return new PreparedChatRequest(sessionId, userMessage, prompt, sources);
+    }
+
+    private void persistConversation(PreparedChatRequest prepared, String answer) {
         Instant userCreatedAt = Instant.now();
         Instant assistantCreatedAt = Instant.now();
         long persistenceStart = System.currentTimeMillis();
-        conversationRepository.upsertSession(sessionId, userMessage, assistantCreatedAt);
-        conversationRepository.appendMessage(sessionId, "user", userMessage, userCreatedAt);
-        conversationRepository.appendMessage(sessionId, "assistant", answer, sources, assistantCreatedAt);
+        conversationRepository.upsertSession(prepared.sessionId(), prepared.userMessage(), assistantCreatedAt);
+        conversationRepository.appendMessage(prepared.sessionId(), "user", prepared.userMessage(), userCreatedAt);
+        conversationRepository.appendMessage(prepared.sessionId(), "assistant", answer, prepared.sources(), assistantCreatedAt);
         log.info("Conversation persistence completed sessionId={} sources={} elapsedMs={}",
-                sessionId,
-                sources.size(),
+                prepared.sessionId(),
+                prepared.sources().size(),
                 System.currentTimeMillis() - persistenceStart);
-        log.info("RAG request completed sessionId={} totalElapsedMs={}",
-                sessionId,
-                System.currentTimeMillis() - requestStart);
-
-        return new ChatResponse(sessionId, answer, sources);
     }
 
-    public List<ChatMessageDto> history(String sessionId) {
-        return conversationRepository.findMessages(sessionId).stream()
-                .sorted(Comparator.comparing(ChatMessageDto::createdAt))
-                .toList();
-    }
-
-    public List<ChatSessionDto> sessions() {
-        return conversationRepository.findAllSessions();
+    private void sendEvent(SseEmitter emitter, String eventName, Object data) {
+        try {
+            emitter.send(SseEmitter.event().name(eventName).data(data));
+        } catch (Exception ex) {
+            throw new IllegalStateException("Failed to send SSE event " + eventName, ex);
+        }
     }
 
     private String buildUserPrompt(String question, List<ChatMessageDto> history, List<RetrievedParentContext> parentContexts) {
@@ -295,6 +366,14 @@ public class ChatService {
     private record ParentContextBuildResult(
             List<RetrievedParentContext> parentContexts,
             int resolvedParentCount
+    ) {
+    }
+
+    private record PreparedChatRequest(
+            String sessionId,
+            String userMessage,
+            String prompt,
+            List<SourceSnippet> sources
     ) {
     }
 }

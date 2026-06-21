@@ -8,12 +8,21 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @WebMvcTest(ChatController.class)
 class ChatControllerTest {
@@ -23,6 +32,38 @@ class ChatControllerTest {
 
     @MockitoBean
     private ChatService chatService;
+
+    @Test
+    void startsStreamingChatResponse() throws Exception {
+        SseEmitter emitter = new SseEmitter();
+        when(chatService.streamChat(any(ChatRequest.class))).thenReturn(emitter);
+
+        MvcResult result = mockMvc.perform(post("/api/chat/stream")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "sessionId": "session-1",
+                                  "message": "介绍一下文档"
+                                }
+                                """))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                emitter.send(SseEmitter.event().name("done").data(new ChatStreamEvent.Done("session-1")));
+                emitter.complete();
+            } catch (Exception ex) {
+                emitter.completeWithError(ex);
+            }
+        });
+
+        mockMvc.perform(asyncDispatch(result))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/event-stream"));
+
+        verify(chatService).streamChat(new ChatRequest("session-1", "介绍一下文档"));
+    }
 
     @Test
     void listsPersistedConversations() throws Exception {
