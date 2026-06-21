@@ -4,6 +4,8 @@ import java.util.List;
 
 public record DocumentChunksResponse(
         DocumentListItem document,
-        List<DocumentChunkItem> chunks
+        List<ParentChunkItem> parents,
+        List<DocumentChunkItem> chunks,
+        List<DocumentImageItem> images
 ) {
 }

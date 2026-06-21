@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatRequest, ChatResponse, DocumentChunksResponse, StoredDocument, UploadResponse } from './types';
+import type { ChatMessage, ChatRequest, ChatResponse, ChatSession, DocumentChunksResponse, StoredDocument, UploadResponse } from './types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, options);
@@ -21,6 +21,10 @@ export function sendChatMessage(payload: ChatRequest): Promise<ChatResponse> {
 
 export function fetchConversation(sessionId: string): Promise<ChatMessage[]> {
   return request<ChatMessage[]>(`/api/conversations/${encodeURIComponent(sessionId)}`);
+}
+
+export function fetchConversations(): Promise<ChatSession[]> {
+  return request<ChatSession[]>('/api/conversations');
 }
 
 export function uploadDocument(file: File): Promise<UploadResponse> {

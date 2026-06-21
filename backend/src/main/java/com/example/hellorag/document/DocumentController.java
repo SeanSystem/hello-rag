@@ -18,10 +18,16 @@ public class DocumentController {
 
     private final DocumentIngestionService ingestionService;
     private final DocumentChunkRepository documentChunkRepository;
+    private final DocumentReindexService reindexService;
 
-    public DocumentController(DocumentIngestionService ingestionService, DocumentChunkRepository documentChunkRepository) {
+    public DocumentController(
+            DocumentIngestionService ingestionService,
+            DocumentChunkRepository documentChunkRepository,
+            DocumentReindexService reindexService
+    ) {
         this.ingestionService = ingestionService;
         this.documentChunkRepository = documentChunkRepository;
+        this.reindexService = reindexService;
     }
 
     @PostMapping("/upload")
@@ -36,13 +42,24 @@ public class DocumentController {
                 .toList();
     }
 
+    @PostMapping("/reindex")
+    public ReindexResponse reindex() {
+        return reindexService.reindexAll();
+    }
+
     @GetMapping("/{documentId}/chunks")
     public DocumentChunksResponse chunks(@PathVariable String documentId) {
         StoredDocument document = documentChunkRepository.findDocumentById(documentId)
                 .orElseThrow(() -> new NotFoundException("Document not found: " + documentId));
+        List<ParentChunkItem> parents = documentChunkRepository.findParentChunksByDocumentId(documentId).stream()
+                .map(ParentChunkItem::from)
+                .toList();
         List<DocumentChunkItem> chunks = documentChunkRepository.findChunksByDocumentId(documentId).stream()
                 .map(DocumentChunkItem::from)
                 .toList();
-        return new DocumentChunksResponse(DocumentListItem.from(document), chunks);
+        List<DocumentImageItem> images = documentChunkRepository.findImagesByDocumentId(documentId).stream()
+                .map(DocumentImageItem::from)
+                .toList();
+        return new DocumentChunksResponse(DocumentListItem.from(document), parents, chunks, images);
     }
 }

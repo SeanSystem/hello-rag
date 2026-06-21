@@ -9,7 +9,10 @@ public class DocumentConfig {
 
     @Bean
     MarkdownChunker markdownChunker(ApplicationProperties properties) {
-        return new MarkdownChunker(properties.chunkSize(), properties.chunkOverlap());
+        return new MarkdownChunker(
+                properties.chunking().parentChunkSize(),
+                properties.chunking().childChunkSize(),
+                properties.chunking().childChunkOverlap()
+        );
     }
 }
-

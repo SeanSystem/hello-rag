@@ -2,15 +2,13 @@ package com.example.hellorag.document;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MarkdownChunkerTest {
 
     @Test
-    void splitsMarkdownByHeadingsBeforeUsingSizeFallback() {
-        MarkdownChunker chunker = new MarkdownChunker(80, 10);
+    void groupsSmallHeadingSectionsIntoSingleParentAndChildChunk() {
+        MarkdownChunker chunker = new MarkdownChunker(260, 220, 10);
         String markdown = """
                 # Product Manual
 
@@ -25,42 +23,80 @@ class MarkdownChunkerTest {
                 Start the app and upload a document.
                 """;
 
-        List<String> chunks = chunker.split(markdown);
+        ChunkingResult result = chunker.split(markdown);
 
-        assertThat(chunks).hasSize(3);
-        assertThat(chunks.get(0)).contains("# Product Manual").contains("Intro paragraph");
-        assertThat(chunks.get(1)).startsWith("## Install");
-        assertThat(chunks.get(2)).startsWith("## Usage");
+        assertThat(result.parents()).hasSize(1);
+        assertThat(result.children()).hasSize(1);
+        assertThat(result.parents().get(0).content())
+                .contains("# Product Manual")
+                .contains("## Install")
+                .contains("## Usage");
+        assertThat(result.children().get(0).content())
+                .contains("# Product Manual")
+                .contains("## Install")
+                .contains("## Usage");
     }
 
     @Test
-    void keepsParagraphBoundariesWhenSectionExceedsChunkSize() {
-        MarkdownChunker chunker = new MarkdownChunker(70, 10);
+    void doesNotLeaveTinyNumericHeadingsAsStandaloneParents() {
+        MarkdownChunker chunker = new MarkdownChunker(320, 260, 10);
         String markdown = """
-                # Long
+                # 01
 
-                First paragraph has enough text to stand alone in one semantic chunk.
+                # 背景与挑战
 
-                Second paragraph should start a new chunk instead of being cut mid sentence.
+                AI 输出难以稳定复用，需要把测试上下文、业务知识与执行工具串起来。
+
+                # 人机分工模糊不清
+
+                团队未清晰界定 AI 与人工的职责边界，容易把复杂决策和重复操作放错位置。
                 """;
 
-        List<String> chunks = chunker.split(markdown);
+        ChunkingResult result = chunker.split(markdown);
 
-        assertThat(chunks).hasSize(2);
-        assertThat(chunks.get(0))
-                .contains("# Long")
-                .contains("First paragraph")
-                .doesNotContain("Second paragraph");
-        assertThat(chunks.get(1))
-                .contains("# Long")
-                .contains("Second paragraph");
+        assertThat(result.parents()).hasSize(1);
+        assertThat(result.children()).hasSize(1);
+        assertThat(result.parents().get(0).content())
+                .contains("# 01")
+                .contains("# 背景与挑战")
+                .contains("# 人机分工模糊不清");
     }
 
     @Test
-    void splitsLargeTablesByRowsAndRepeatsTableHeader() {
-        MarkdownChunker chunker = new MarkdownChunker(120, 10);
+    void splitsMarkdownIntoParentAndChildChunks() {
+        MarkdownChunker chunker = new MarkdownChunker(220, 80, 20);
+        String markdown = """
+                # Guide
+
+                ## Install
+
+                Step one is long enough to need its own child chunk. Step one still belongs to install.
+
+                Step two is also long enough to require a separate child chunk while sharing the same parent section.
+
+                ## Usage
+
+                Ask a question and inspect the answer sources.
+                """;
+
+        ChunkingResult result = chunker.split(markdown);
+
+        assertThat(result.parents()).hasSize(2);
+        assertThat(result.children()).hasSize(3);
+        assertThat(result.children().get(0).parentIndex()).isEqualTo(0);
+        assertThat(result.children().get(1).parentIndex()).isEqualTo(0);
+        assertThat(result.children().get(2).parentIndex()).isEqualTo(1);
+        assertThat(result.parents().get(0).headingPath()).isEqualTo("Guide > Install");
+        assertThat(result.parents().get(1).headingPath()).isEqualTo("Guide > Usage");
+    }
+
+    @Test
+    void keepsLargeTableChildrenUnderSingleParent() {
+        MarkdownChunker chunker = new MarkdownChunker(320, 120, 10);
         String markdown = """
                 # Prices
+
+                ## 2026
 
                 | Name | Price | Note |
                 | --- | --- | --- |
@@ -71,23 +107,29 @@ class MarkdownChunkerTest {
                 | E | 50 | epsilon epsilon epsilon |
                 """;
 
-        List<String> chunks = chunker.split(markdown);
+        ChunkingResult result = chunker.split(markdown);
 
-        assertThat(chunks).hasSizeGreaterThan(1);
-        assertThat(chunks)
-                .allSatisfy(chunk -> assertThat(chunk)
-                        .contains("# Prices")
-                        .contains("| Name | Price | Note |")
-                        .contains("| --- | --- | --- |"));
-        assertThat(chunks.get(0)).contains("| A | 10").doesNotContain("| E | 50");
-        assertThat(chunks.get(chunks.size() - 1)).contains("| E | 50");
+        assertThat(result.parents()).hasSize(1);
+        assertThat(result.children()).hasSizeGreaterThan(1);
+        assertThat(result.children())
+                .allSatisfy(child -> {
+                    assertThat(child.parentIndex()).isEqualTo(0);
+                    assertThat(child.headingPath()).isEqualTo("Prices > 2026");
+                    assertThat(child.content())
+                            .contains("| Name | Price | Note |")
+                            .contains("| --- | --- | --- |");
+                });
+        assertThat(result.children().get(0).content()).contains("| A | 10");
+        assertThat(result.children().get(result.children().size() - 1).content()).contains("| E | 50");
     }
 
     @Test
-    void keepsFencedCodeBlocksTogether() {
-        MarkdownChunker chunker = new MarkdownChunker(80, 10);
+    void keepsFencedCodeBlocksTogetherInsideChildChunk() {
+        MarkdownChunker chunker = new MarkdownChunker(240, 80, 10);
         String markdown = """
                 # Example
+
+                ## Java
 
                 Before code.
 
@@ -102,12 +144,12 @@ class MarkdownChunkerTest {
                 After code.
                 """;
 
-        List<String> chunks = chunker.split(markdown);
+        ChunkingResult result = chunker.split(markdown);
 
-        assertThat(chunks).anySatisfy(chunk -> assertThat(chunk)
+        assertThat(result.children()).anySatisfy(child -> assertThat(child.content())
                 .contains("```java")
                 .contains("System.out.println")
                 .contains("```"));
-        assertThat(chunks.stream().filter(chunk -> chunk.contains("```java"))).hasSize(1);
+        assertThat(result.children().stream().filter(child -> child.content().contains("```java"))).hasSize(1);
     }
 }

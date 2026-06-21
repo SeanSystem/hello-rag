@@ -26,9 +26,13 @@ public class ChatController {
         return chatService.chat(request);
     }
 
+    @GetMapping("/conversations")
+    public List<ChatSessionDto> sessions() {
+        return chatService.sessions();
+    }
+
     @GetMapping("/conversations/{sessionId}")
     public List<ChatMessageDto> history(@PathVariable @NotBlank String sessionId) {
         return chatService.history(sessionId);
     }
 }
-

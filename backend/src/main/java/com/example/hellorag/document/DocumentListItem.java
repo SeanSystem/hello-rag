@@ -9,6 +9,9 @@ public record DocumentListItem(
         String mineruTaskId,
         String markdownUrl,
         int chunkCount,
+        int imageCount,
+        int usefulImageCount,
+        String imageProcessingStatus,
         Instant createdAt
 ) {
     public static DocumentListItem from(StoredDocument document) {
@@ -19,6 +22,9 @@ public record DocumentListItem(
                 document.mineruTaskId(),
                 document.markdownUrl(),
                 document.chunkCount(),
+                document.imageCount(),
+                document.usefulImageCount(),
+                document.imageProcessingStatus(),
                 document.createdAt()
         );
     }

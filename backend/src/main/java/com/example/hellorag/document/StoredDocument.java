@@ -8,7 +8,12 @@ public record StoredDocument(
         String markdownFilename,
         String mineruTaskId,
         String markdownUrl,
+        String rawMarkdown,
+        String cleanedMarkdown,
         int chunkCount,
+        int imageCount,
+        int usefulImageCount,
+        String imageProcessingStatus,
         Instant createdAt
 ) {
 }

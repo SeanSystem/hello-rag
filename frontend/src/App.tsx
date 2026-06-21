@@ -1,13 +1,9 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useState } from 'react';
 import { FileText, Layers, Loader2, MessageSquarePlus, MessagesSquare, Send, Upload } from 'lucide-react';
-import { fetchDocumentChunks, fetchDocuments, sendChatMessage, uploadDocument } from './api';
-import type { ChatMessage, DocumentChunksResponse, SourceSnippet, StoredDocument, UploadResponse } from './types';
-
-interface SessionSummary {
-  id: string;
-  title: string;
-  updatedAt: string;
-}
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { fetchConversation, fetchConversations, fetchDocumentChunks, fetchDocuments, sendChatMessage, uploadDocument } from './api';
+import type { ChatMessage, ChatSession, DocumentChunksResponse, SourceSnippet, StoredDocument, UploadResponse } from './types';
 
 type ActiveModule = 'chat' | 'documents';
 
@@ -19,12 +15,29 @@ function shortSession(sessionId: string) {
   return sessionId.slice(0, 8);
 }
 
+function markdownWithSourceLinks(content: string) {
+  return content.replace(/(?:【\s*Source\s*(\d+)\s*】|\[\s*Source\s*(\d+)\s*\])/gi, (_, bracketNumber, squareNumber) => {
+    const sourceNumber = bracketNumber ?? squareNumber;
+    return `[Source ${sourceNumber}](#source-${Number.parseInt(sourceNumber, 10) - 1})`;
+  });
+}
+
+function latestAssistantMessageIndex(messages: ChatMessage[]) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'assistant' && (messages[index].sources?.length ?? 0) > 0) {
+      return index;
+    }
+  }
+  return null;
+}
+
 export default function App() {
   const [activeModule, setActiveModule] = useState<ActiveModule>('chat');
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | undefined>();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [sources, setSources] = useState<SourceSnippet[]>([]);
+  const [activeAssistantMessageIndex, setActiveAssistantMessageIndex] = useState<number | null>(null);
+  const [selectedSourceIndex, setSelectedSourceIndex] = useState<number | null>(null);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -40,12 +53,52 @@ export default function App() {
 
   const activeTitle = useMemo(() => {
     if (!activeSessionId) return '新会话';
-    return sessions.find((session) => session.id === activeSessionId)?.title ?? `会话 ${shortSession(activeSessionId)}`;
+    return sessions.find((session) => session.sessionId === activeSessionId)?.title ?? `会话 ${shortSession(activeSessionId)}`;
   }, [activeSessionId, sessions]);
+
+  const activeSources = useMemo(() => {
+    if (activeAssistantMessageIndex == null) {
+      return [];
+    }
+    const message = messages[activeAssistantMessageIndex];
+    return message?.role === 'assistant' ? message.sources ?? [] : [];
+  }, [activeAssistantMessageIndex, messages]);
+
+  const visibleSources = useMemo(() => {
+    if (selectedSourceIndex == null) {
+      return activeSources.map((source, index) => ({ source, index }));
+    }
+    const selectedSource = activeSources[selectedSourceIndex];
+    return selectedSource ? [{ source: selectedSource, index: selectedSourceIndex }] : [];
+  }, [activeSources, selectedSourceIndex]);
 
   useEffect(() => {
     void loadDocuments();
+    void loadConversations();
   }, []);
+
+  async function loadConversations() {
+    try {
+      const response = await fetchConversations();
+      setSessions(response);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '会话列表加载失败');
+    }
+  }
+
+  async function loadConversation(sessionId: string) {
+    setActiveSessionId(sessionId);
+    setActiveAssistantMessageIndex(null);
+    setSelectedSourceIndex(null);
+    setError(null);
+    try {
+      const response = await fetchConversation(sessionId);
+      setMessages(response);
+      setActiveAssistantMessageIndex(latestAssistantMessageIndex(response));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '会话历史加载失败');
+    }
+  }
 
   async function loadDocuments(selectDocumentId?: string) {
     setIsLoadingDocuments(true);
@@ -91,7 +144,8 @@ export default function App() {
     const optimisticUserMessage: ChatMessage = {
       role: 'user',
       content: question,
-      createdAt: nowIso()
+      createdAt: nowIso(),
+      sources: []
     };
     setMessages((current) => [...current, optimisticUserMessage]);
 
@@ -104,17 +158,32 @@ export default function App() {
       const assistantMessage: ChatMessage = {
         role: 'assistant',
         content: response.answer,
-        createdAt: nowIso()
+        createdAt: nowIso(),
+        sources: response.sources
       };
 
       setActiveSessionId(response.sessionId);
-      setMessages((current) => [...current, assistantMessage]);
-      setSources(response.sources);
-      setSessions((current) => upsertSession(current, response.sessionId, question));
+      setMessages((current) => {
+        const next = [...current, assistantMessage];
+        setActiveAssistantMessageIndex(next.length - 1);
+        return next;
+      });
+      setSelectedSourceIndex(null);
+      await loadConversations();
     } catch (err) {
       setError(err instanceof Error ? err.message : '发送失败');
     } finally {
       setIsSending(false);
+    }
+  }
+
+  function handleQuestionKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) {
+      return;
+    }
+    event.preventDefault();
+    if (canSend) {
+      event.currentTarget.form?.requestSubmit();
     }
   }
 
@@ -137,8 +206,51 @@ export default function App() {
   function startNewSession() {
     setActiveSessionId(undefined);
     setMessages([]);
-    setSources([]);
+    setActiveAssistantMessageIndex(null);
+    setSelectedSourceIndex(null);
     setError(null);
+  }
+
+  function selectSource(messageIndex: number, index: number) {
+    const messageSources = messages[messageIndex]?.sources ?? [];
+    if (index >= 0 && index < messageSources.length) {
+      setActiveAssistantMessageIndex(messageIndex);
+      setSelectedSourceIndex(index);
+    }
+  }
+
+  function renderAssistantAnswer(content: string, messageSources: SourceSnippet[], messageIndex: number): ReactNode {
+    return (
+      <div className="markdown-content">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          components={{
+            a({ children, href }) {
+              if (href?.startsWith('#source-')) {
+                const sourceIndex = Number.parseInt(href.slice('#source-'.length), 10);
+                return (
+                  <button
+                    className={messageIndex === activeAssistantMessageIndex && sourceIndex === selectedSourceIndex ? 'source-reference active' : 'source-reference'}
+                    disabled={Number.isNaN(sourceIndex) || sourceIndex < 0 || sourceIndex >= messageSources.length}
+                    type="button"
+                    onClick={() => selectSource(messageIndex, sourceIndex)}
+                  >
+                    {children}
+                  </button>
+                );
+              }
+              return (
+                <a href={href} target="_blank" rel="noreferrer">
+                  {children}
+                </a>
+              );
+            }
+          }}
+        >
+          {markdownWithSourceLinks(content)}
+        </ReactMarkdown>
+      </div>
+    );
   }
 
   return (
@@ -184,13 +296,13 @@ export default function App() {
               ) : (
                 sessions.map((session) => (
                   <button
-                    className={session.id === activeSessionId ? 'session-item active' : 'session-item'}
-                    key={session.id}
+                    className={session.sessionId === activeSessionId ? 'session-item active' : 'session-item'}
+                    key={session.sessionId}
                     type="button"
-                    onClick={() => setActiveSessionId(session.id)}
+                    onClick={() => loadConversation(session.sessionId)}
                   >
                     <span>{session.title}</span>
-                    <small>{shortSession(session.id)}</small>
+                    <small>{shortSession(session.sessionId)}</small>
                   </button>
                 ))
               )}
@@ -227,7 +339,7 @@ export default function App() {
                 messages.map((message, index) => (
                   <article className={`message ${message.role}`} key={`${message.createdAt}-${index}`}>
                     <span>{message.role === 'user' ? '你' : '助手'}</span>
-                    <p>{message.content}</p>
+                    {message.role === 'assistant' ? renderAssistantAnswer(message.content, message.sources ?? [], index) : <p>{message.content}</p>}
                   </article>
                 ))
               )}
@@ -248,6 +360,7 @@ export default function App() {
                   id="question"
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
+                  onKeyDown={handleQuestionKeyDown}
                   placeholder="例如：这份文档的核心结论是什么？"
                   rows={3}
                 />
@@ -262,18 +375,31 @@ export default function App() {
             <section className="source-list">
               <div className="panel-heading">
                 <FileText size={18} aria-hidden="true" />
-                <h2>来源片段</h2>
+                <h2>{selectedSourceIndex == null ? '来源片段' : `Source ${selectedSourceIndex + 1}`}</h2>
               </div>
-              {sources.length === 0 ? (
+              {activeSources.length === 0 ? (
                 <p className="empty-copy">回答后会显示命中的片段</p>
+              ) : selectedSourceIndex != null && visibleSources.length === 0 ? (
+                <p className="empty-copy">这个引用没有对应片段</p>
               ) : (
-                sources.map((source, index) => (
-                  <article className="source-item" key={`${source.documentId}-${source.chunkId}-${index}`}>
-                    <strong>{source.title}</strong>
-                    {source.chunkIndex != null && <small>Chunk #{source.chunkIndex + 1}</small>}
-                    <p>{source.snippet}</p>
-                  </article>
-                ))
+                <>
+                  {selectedSourceIndex != null && (
+                    <button className="show-all-sources" type="button" onClick={() => setSelectedSourceIndex(null)}>
+                      显示全部来源
+                    </button>
+                  )}
+                  {visibleSources.map(({ source, index }) => (
+                    <article
+                      className={index === selectedSourceIndex ? 'source-item active' : 'source-item'}
+                      key={`${source.documentId}-${source.chunkId}-${index}`}
+                    >
+                      <span className="source-label">Source {index + 1}</span>
+                      <strong>{source.title}</strong>
+                      {source.chunkIndex != null && <small>Chunk #{source.chunkIndex + 1}</small>}
+                      <p>{source.snippet}</p>
+                    </article>
+                  ))}
+                </>
               )}
             </section>
           </aside>
@@ -380,13 +506,4 @@ export default function App() {
       )}
     </main>
   );
-}
-
-function upsertSession(sessions: SessionSummary[], id: string, question: string): SessionSummary[] {
-  const next: SessionSummary = {
-    id,
-    title: question.length > 22 ? `${question.slice(0, 22)}...` : question,
-    updatedAt: nowIso()
-  };
-  return [next, ...sessions.filter((session) => session.id !== id)];
 }

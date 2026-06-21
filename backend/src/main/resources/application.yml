@@ -54,10 +54,45 @@ app:
   rag:
     top-k: ${RAG_TOP_K:4}
     max-history-messages: ${RAG_MAX_HISTORY_MESSAGES:12}
-    chunk-size: ${RAG_CHUNK_SIZE:1000}
-    chunk-overlap: ${RAG_CHUNK_OVERLAP:150}
+    hybrid:
+      vector-candidate-count: ${RAG_HYBRID_VECTOR_CANDIDATE_COUNT:8}
+      lexical-candidate-count: ${RAG_HYBRID_LEXICAL_CANDIDATE_COUNT:8}
+      rrf-k: ${RAG_HYBRID_RRF_K:60}
+    rerank:
+      enabled: ${RAG_RERANK_ENABLED:true}
+      candidate-count: ${RAG_RERANK_CANDIDATE_COUNT:8}
+      base-url: ${RAG_RERANK_BASE_URL:${SILICONFLOW_BASE_URL:https://api.siliconflow.cn/v1}}
+      api-key: ${RAG_RERANK_API_KEY:${SILICONFLOW_API_KEY:}}
+      model: ${RAG_RERANK_MODEL:Qwen/Qwen3-Reranker-8B}
+      instruction: ${RAG_RERANK_INSTRUCTION:Please rerank the documents based on the query.}
+    images:
+      enabled: ${RAG_IMAGES_ENABLED:true}
+      selection-threshold: ${RAG_IMAGES_SELECTION_THRESHOLD:0.6}
+      max-images-per-document: ${RAG_IMAGES_MAX_PER_DOCUMENT:20}
+      max-selected-images-per-document: ${RAG_IMAGES_MAX_SELECTED_PER_DOCUMENT:5}
+      remove-low-value-images: ${RAG_IMAGES_REMOVE_LOW_VALUE:true}
+      insert-image-summary: ${RAG_IMAGES_INSERT_SUMMARY:true}
+      max-concurrent-requests: ${RAG_IMAGES_MAX_CONCURRENT_REQUESTS:3}
+      base-url: ${RAG_IMAGES_BASE_URL:${SILICONFLOW_BASE_URL:https://api.siliconflow.cn/v1}}
+      api-key: ${RAG_IMAGES_API_KEY:${SILICONFLOW_API_KEY:}}
+      model: ${RAG_IMAGES_MODEL:deepseek-ai/DeepSeek-OCR}
+      prompt: ${RAG_IMAGES_PROMPT:Extract visible text and summarize the image for retrieval.}
+    chunking:
+      parent-chunk-size: ${RAG_PARENT_CHUNK_SIZE:${RAG_CHUNK_SIZE:1400}}
+      child-chunk-size: ${RAG_CHILD_CHUNK_SIZE:450}
+      child-chunk-overlap: ${RAG_CHILD_CHUNK_OVERLAP:${RAG_CHUNK_OVERLAP:100}}
+    embedding:
+      provider: ${EMBEDDING_PROVIDER:dashscope}
     dashscope:
       embedding-endpoint: ${DASHSCOPE_EMBEDDING_ENDPOINT:https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding}
+    gitee-ai:
+      base-url: ${GITEE_AI_BASE_URL:https://ai.gitee.com/v1}
+      api-token: ${GITEE_AI_API_TOKEN:}
+      embedding-model: ${GITEE_AI_EMBEDDING_MODEL:Qwen3-Embedding-0.6B}
+    siliconflow:
+      base-url: ${SILICONFLOW_BASE_URL:https://api.siliconflow.cn/v1}
+      api-key: ${SILICONFLOW_API_KEY:}
+      embedding-model: ${SILICONFLOW_EMBEDDING_MODEL:Qwen/Qwen3-Embedding-8B}
     mineru:
       base-url: ${MINERU_BASE_URL:https://mineru.net/api/v1/agent}
       timeout: ${MINERU_TIMEOUT:5m}
@@ -66,6 +101,13 @@ app:
       enable-table: ${MINERU_ENABLE_TABLE:true}
       ocr: ${MINERU_OCR:false}
       enable-formula: ${MINERU_ENABLE_FORMULA:true}
+      precise-base-url: ${MINERU_PRECISE_BASE_URL:https://mineru.net/api/v4}
+      api-token: ${MINERU_API_TOKEN:}
+      precise-model-version: ${MINERU_PRECISE_MODEL_VERSION:vlm}
+      agent-max-file-size-bytes: ${MINERU_AGENT_MAX_FILE_SIZE_BYTES:10485760}
+      agent-max-pages: ${MINERU_AGENT_MAX_PAGES:20}
+      precise-max-file-size-bytes: ${MINERU_PRECISE_MAX_FILE_SIZE_BYTES:209715200}
+      precise-max-pages: ${MINERU_PRECISE_MAX_PAGES:200}
       proxy:
         host: ${MINERU_PROXY_HOST:}
         port: ${MINERU_PROXY_PORT:0}

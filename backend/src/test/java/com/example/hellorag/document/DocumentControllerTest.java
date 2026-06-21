@@ -13,6 +13,7 @@ import java.util.Optional;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,6 +29,9 @@ class DocumentControllerTest {
     @MockitoBean
     private DocumentChunkRepository repository;
 
+    @MockitoBean
+    private DocumentReindexService reindexService;
+
     @Test
     void listsUploadedDocuments() throws Exception {
         when(repository.findAllDocuments()).thenReturn(List.of(new StoredDocument(
@@ -36,7 +40,12 @@ class DocumentControllerTest {
                 "guide.md",
                 "task-1",
                 "https://cdn.example/full.md",
+                "# raw",
+                "# cleaned",
                 2,
+                0,
+                0,
+                "SKIPPED",
                 Instant.parse("2026-06-18T09:00:00Z")
         )));
 
@@ -56,19 +65,33 @@ class DocumentControllerTest {
                 "guide.md",
                 "task-1",
                 "https://cdn.example/full.md",
+                "# raw",
+                "# cleaned",
                 2,
+                0,
+                0,
+                "SKIPPED",
                 Instant.parse("2026-06-18T09:00:00Z")
         )));
-        when(repository.findChunksByDocumentId("doc-1")).thenReturn(List.of(
-                new StoredDocumentChunk("chunk-1", "doc-1", 0, "# Guide", 7),
-                new StoredDocumentChunk("chunk-2", "doc-1", 1, "## Usage", 8)
+        when(repository.findParentChunksByDocumentId("doc-1")).thenReturn(List.of(
+                new StoredParentDocumentChunk("parent-1", "doc-1", 0, "Guide", "Guide", "# Guide", 7, 1),
+                new StoredParentDocumentChunk("parent-2", "doc-1", 1, "Guide > Usage", "Usage", "## Usage", 8, 1)
         ));
+        when(repository.findChunksByDocumentId("doc-1")).thenReturn(List.of(
+                new StoredDocumentChunk("chunk-1", "doc-1", "parent-1", 0, 0, "Guide", "Guide", "# Guide", 7, null, null),
+                new StoredDocumentChunk("chunk-2", "doc-1", "parent-2", 1, 0, "Guide > Usage", "Usage", "## Usage", 8, null, null)
+        ));
+        when(repository.findImagesByDocumentId("doc-1")).thenReturn(List.of());
 
         mockMvc.perform(get("/api/documents/doc-1/chunks"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.document.documentId").value("doc-1"))
+                .andExpect(jsonPath("$.parents", hasSize(2)))
+                .andExpect(jsonPath("$.parents[0].id").value("parent-1"))
                 .andExpect(jsonPath("$.chunks", hasSize(2)))
+                .andExpect(jsonPath("$.images", hasSize(0)))
                 .andExpect(jsonPath("$.chunks[0].id").value("chunk-1"))
+                .andExpect(jsonPath("$.chunks[0].parentId").value("parent-1"))
                 .andExpect(jsonPath("$.chunks[0].chunkIndex").value(0))
                 .andExpect(jsonPath("$.chunks[0].content").value("# Guide"));
     }
@@ -79,5 +102,15 @@ class DocumentControllerTest {
 
         mockMvc.perform(get("/api/documents/missing/chunks"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rebuildsVectorIndex() throws Exception {
+        when(reindexService.reindexAll()).thenReturn(new ReindexResponse(2, 20));
+
+        mockMvc.perform(post("/api/documents/reindex"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documents").value(2))
+                .andExpect(jsonPath("$.chunks").value(20));
     }
 }
