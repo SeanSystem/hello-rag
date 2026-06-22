@@ -127,6 +127,21 @@ Content-Type: application/json
 }
 ```
 
+前端默认使用流式问答接口：
+
+```http
+POST /api/chat/stream
+Content-Type: application/json
+Accept: text/event-stream
+
+{
+  "sessionId": "optional-session-id",
+  "message": "介绍一下上传文档里的核心内容"
+}
+```
+
+SSE 事件包括 `metadata`（会话 ID 与来源片段）、`delta`（答案增量文本）、`done`（结束）和 `error`（流式生成失败）。
+
 ### 上传知识库文件
 
 ```http

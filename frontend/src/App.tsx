@@ -2,7 +2,7 @@ import { FormEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useState } fro
 import { FileText, Layers, Loader2, MessageSquarePlus, MessagesSquare, Send, Upload } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { fetchConversation, fetchConversations, fetchDocumentChunks, fetchDocuments, sendChatMessage, uploadDocument } from './api';
+import { fetchConversation, fetchConversations, fetchDocumentChunks, fetchDocuments, streamChatMessage, uploadDocument } from './api';
 import type { ChatMessage, ChatSession, DocumentChunksResponse, SourceSnippet, StoredDocument, UploadResponse } from './types';
 
 type ActiveModule = 'chat' | 'documents';
@@ -25,6 +25,15 @@ function markdownWithSourceLinks(content: string) {
 function latestAssistantMessageIndex(messages: ChatMessage[]) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     if (messages[index].role === 'assistant' && (messages[index].sources?.length ?? 0) > 0) {
+      return index;
+    }
+  }
+  return null;
+}
+
+function findLatestAssistantIndex(messages: ChatMessage[]) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'assistant') {
       return index;
     }
   }
@@ -71,6 +80,8 @@ export default function App() {
     const selectedSource = activeSources[selectedSourceIndex];
     return selectedSource ? [{ source: selectedSource, index: selectedSourceIndex }] : [];
   }, [activeSources, selectedSourceIndex]);
+
+  const isWaitingForAssistantMessage = isSending && messages[messages.length - 1]?.role !== 'assistant';
 
   useEffect(() => {
     void loadDocuments();
@@ -150,25 +161,63 @@ export default function App() {
     setMessages((current) => [...current, optimisticUserMessage]);
 
     try {
-      const response = await sendChatMessage({
+      await streamChatMessage({
         sessionId: activeSessionId,
         message: question
+      }, {
+        onMetadata(metadata) {
+          setActiveSessionId(metadata.sessionId);
+          setMessages((current) => {
+            if (current[current.length - 1]?.role === 'assistant') {
+              const next = [...current];
+              next[next.length - 1] = {
+                ...next[next.length - 1],
+                sources: metadata.sources
+              };
+              setActiveAssistantMessageIndex(next.length - 1);
+              return next;
+            }
+            const next = [
+              ...current,
+              {
+                role: 'assistant',
+                content: '',
+                createdAt: nowIso(),
+                sources: metadata.sources
+              } satisfies ChatMessage
+            ];
+            setActiveAssistantMessageIndex(next.length - 1);
+            return next;
+          });
+          setSelectedSourceIndex(null);
+        },
+        onDelta(delta) {
+          setMessages((current) => {
+            const assistantIndex = findLatestAssistantIndex(current);
+            if (assistantIndex == null) {
+              return [
+                ...current,
+                {
+                  role: 'assistant',
+                  content: delta.content,
+                  createdAt: nowIso(),
+                  sources: []
+                }
+              ];
+            }
+            const next = [...current];
+            next[assistantIndex] = {
+              ...next[assistantIndex],
+              content: `${next[assistantIndex].content}${delta.content}`
+            };
+            setActiveAssistantMessageIndex(assistantIndex);
+            return next;
+          });
+        },
+        onDone(done) {
+          setActiveSessionId(done.sessionId);
+        }
       });
-
-      const assistantMessage: ChatMessage = {
-        role: 'assistant',
-        content: response.answer,
-        createdAt: nowIso(),
-        sources: response.sources
-      };
-
-      setActiveSessionId(response.sessionId);
-      setMessages((current) => {
-        const next = [...current, assistantMessage];
-        setActiveAssistantMessageIndex(next.length - 1);
-        return next;
-      });
-      setSelectedSourceIndex(null);
       await loadConversations();
     } catch (err) {
       setError(err instanceof Error ? err.message : '发送失败');
@@ -343,7 +392,7 @@ export default function App() {
                   </article>
                 ))
               )}
-              {isSending && (
+              {isWaitingForAssistantMessage && (
                 <article className="message assistant pending">
                   <span>助手</span>
                   <p><Loader2 className="spin" size={16} aria-hidden="true" /> 正在检索知识库并生成回答</p>

@@ -12,6 +12,7 @@ import org.apache.logging.log4j.core.layout.AbstractStringLayout;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.document.Document;
+import reactor.core.publisher.Flux;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -23,9 +24,65 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ChatServiceTest {
+
+    @Test
+    void streamsAnswerDeltasAndPersistsAccumulatedAssistantMessage() {
+        ChatClient.Builder chatClientBuilder = mock(ChatClient.Builder.class);
+        ChatClient chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
+        ApplicationProperties properties = new ApplicationProperties(
+                4,
+                12,
+                new ApplicationProperties.ChunkingProperties(1400, 450, 100),
+                new ApplicationProperties.HybridRetrievalProperties(4, 4, 60),
+                null,
+                null,
+                null
+        );
+        ChatConversationRepository conversationRepository = mock(ChatConversationRepository.class);
+        DocumentChunkRepository documentChunkRepository = mock(DocumentChunkRepository.class);
+        HybridChunkRetriever hybridChunkRetriever = mock(HybridChunkRetriever.class);
+        when(chatClientBuilder.build()).thenReturn(chatClient);
+        ChatService service = new ChatService(
+                chatClientBuilder,
+                hybridChunkRetriever,
+                properties,
+                conversationRepository,
+                documentChunkRepository
+        );
+
+        Document child = new Document("child one", Map.of(
+                "documentId", "doc-1",
+                "chunkId", "chunk-1",
+                "chunkIndex", 0,
+                "parentId", "parent-1",
+                "parentIndex", 0,
+                "childIndex", 0,
+                "title", "Install",
+                "headingPath", "Guide > Install"
+        ));
+        when(chatClient.prompt().system(anyString()).user(anyString()).stream().content())
+                .thenReturn(Flux.just("Install ", "answer"));
+        when(hybridChunkRetriever.retrieve("session-1", "how to install")).thenReturn(List.of(child));
+        when(documentChunkRepository.findParentChunksByIds(List.of("parent-1"))).thenReturn(List.of(
+                new StoredParentDocumentChunk("parent-1", "doc-1", 0, "Guide > Install", "Install", "full parent context", 19, 1)
+        ));
+        when(conversationRepository.findMessages("session-1")).thenReturn(List.of());
+
+        service.streamChat(new ChatRequest("session-1", "how to install"));
+
+        verify(conversationRepository, timeout(1000)).appendMessage(
+                eq("session-1"),
+                eq("assistant"),
+                eq("Install answer"),
+                org.mockito.ArgumentMatchers.<List<SourceSnippet>>any(),
+                org.mockito.ArgumentMatchers.any()
+        );
+    }
 
     @Test
     void groupsRetrievedChildrenByParentBeforeBuildingPrompt() {
